@@ -167,13 +167,13 @@ const COURSE_TIMETABLE_STYLES: Record<
   ])
 );
 
-const EXAM_SCHEDULE: { code: string; name: string; date: string; slot: string; format: string }[] = [
-  { code: 'MAT3505', name: 'Kiến trúc máy tính', date: '2026-12-26', slot: 'Ca 2 (08:30)', format: 'Vấn đáp' },
-  { code: 'MAT3519', name: 'Ngôn ngữ lập trình thứ hai', date: '2026-12-31', slot: 'Ca 4 (13:00)', format: 'Thuyết trình' },
-  { code: 'MAT3506', name: 'Mạng máy tính', date: '2027-01-03', slot: 'Ca 4 (13:00)', format: 'Thuyết trình' },
-  { code: 'MAT3533', name: 'Học máy', date: '2027-01-08', slot: 'Ca 4 (13:00)', format: 'Thuyết trình' },
+const EXAM_SCHEDULE: { code: string; name: string; date: string; slot: string; format: string; room?: string }[] = [
+  { code: 'MAT1206E', name: 'Nhập môn Trí tuệ nhân tạo', date: '2026-12-07', slot: 'Chưa rõ ca', format: 'Tiểu luận' },
+  { code: 'MAT3519', name: 'Ngôn ngữ lập trình thứ hai', date: '2026-12-31', slot: 'Ca 4 (13:00)', format: 'Thuyết trình', room: 'Phòng máy' },
+  { code: 'MAT3506', name: 'Mạng máy tính', date: '2027-01-03', slot: 'Ca 4 (13:00)', format: 'Thuyết trình', room: 'Phòng máy' },
+  { code: 'MAT3533', name: 'Học máy', date: '2027-01-06', slot: 'Ca 1 (07:30)', format: 'Thuyết trình', room: 'Phòng máy' },
+  { code: 'MAT3505', name: 'Kiến trúc máy tính', date: '2027-01-09', slot: 'Ca 1 (07:30)', format: 'Vấn đáp', room: '108T3' },
   { code: 'THL1057', name: 'Nhà nước và pháp luật đại cương', date: '', slot: 'Chưa có ca', format: 'Trên máy' },
-  { code: 'MAT1206E', name: 'Nhập môn Trí tuệ nhân tạo', date: '', slot: 'Chưa có ca', format: 'Tiểu luận' },
 ];
 
 function examDaysLeft(date: string): number {
@@ -269,7 +269,7 @@ function ExamCalendar(_props: { timetable?: TimetableSession[] }) {
                   return (
                     <div
                       key={date}
-                      title={exams.map((e) => `${e.name} – ${e.slot} – ${e.format}`).join('\n') || undefined}
+                      title={exams.map((e) => `${e.name} – ${e.slot}${e.room ? ` · 📍 ${e.room}` : ''} – ${e.format}`).join('\n') || undefined}
                       className={`aspect-square rounded-xl flex flex-col items-center justify-center text-sm font-extrabold transition-all ${
                         exams.length
                           ? `bg-gradient-to-br ${th!.grad} text-white shadow-lg ${th!.glow} scale-105`
@@ -307,7 +307,7 @@ function ExamCalendar(_props: { timetable?: TimetableSession[] }) {
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="text-sm font-extrabold truncate">{ex.name}</div>
-                  <div className="text-[11px] text-slate-300 font-semibold">{ex.slot} · {ex.format}</div>
+                  <div className="text-[11px] text-slate-300 font-semibold">{ex.slot}{ex.room ? ` · 📍 ${ex.room}` : ''} · {ex.format}</div>
                 </div>
                 <div className="text-right shrink-0">
                   <div className="text-xl font-extrabold text-rose-400 leading-none">{left > 0 ? left : left === 0 ? '!' : '✓'}</div>
@@ -777,7 +777,7 @@ export const CurrentSemesterHub: React.FC<CurrentSemesterHubProps> = ({
                       <div className="px-4 py-3 rounded-2xl bg-white/15 backdrop-blur border border-white/25 shadow-lg">
                         <div className="text-[10px] font-extrabold text-white/80">LỊCH THI · {exam.format.toUpperCase()}</div>
                         <div className="text-sm font-extrabold">
-                          {exam.date ? `${exam.date.split('-').reverse().join('/')} · ${exam.slot}` : 'Chưa có lịch'}
+                          {exam.date ? `${exam.date.split('-').reverse().join('/')} · ${exam.slot}${exam.room ? ` · 📍 ${exam.room}` : ''}` : 'Chưa có lịch'}
                         </div>
                         {examLeft !== null && (
                           <div className="text-lg font-extrabold leading-tight">
@@ -1082,7 +1082,7 @@ export const CurrentSemesterHub: React.FC<CurrentSemesterHubProps> = ({
                   <div className="text-xs font-bold opacity-90">Kỳ thi gần nhất</div>
                   <div className="text-lg font-extrabold mt-1">{upcoming ? upcoming.name : 'Chưa có'}</div>
                   <div className="text-xs font-bold mt-1">
-                    {upcoming ? `${upcoming.date.split('-').reverse().join('/')} · ${upcoming.slot} · còn ${examDaysLeft(upcoming.date)} ngày` : ''}
+                    {upcoming ? `${upcoming.date.split('-').reverse().join('/')} · ${upcoming.slot}${upcoming.room ? ` · 📍 ${upcoming.room}` : ''} · còn ${examDaysLeft(upcoming.date)} ngày` : ''}
                   </div>
                 </div>
                 <div className="rounded-2xl p-4 bg-gradient-to-br from-sky-500 to-indigo-500 text-white shadow-sm">
@@ -1132,7 +1132,7 @@ export const CurrentSemesterHub: React.FC<CurrentSemesterHubProps> = ({
                     <div className="p-4 space-y-2 text-xs text-slate-700 dark:text-slate-200">
                       <div>
                         <span className="font-extrabold">📝 Thi: </span>
-                        {ex.date ? `${ex.date.split('-').reverse().join('/')} · ${ex.slot}` : 'Chưa có lịch'} · {ex.format}
+                        {ex.date ? `${ex.date.split('-').reverse().join('/')} · ${ex.slot}${ex.room ? ` · 📍 ${ex.room}` : ''}` : 'Chưa có lịch'} · {ex.format}
                       </div>
                       <div>
                         <span className="font-extrabold">🏫 Lịch học: </span>
