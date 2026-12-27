@@ -231,15 +231,33 @@ export const CPASimulatorPlanner: React.FC<CPASimulatorPlannerProps> = ({
     const newCpa4 = Math.round(newCpa4Exact * 100) / 100;
 
     const targetTotalPoints = 129 * targetCpa;
+    const baseRequiredRaw =
+      remainingCredits > 0 ? (targetTotalPoints - baseWeighted4) / remainingCredits : null;
+    const newRequiredRaw =
+      remainingCredits > 0 ? (targetTotalPoints - newWeighted4) / remainingCredits : null;
+
+    const baseAlreadyAchieved =
+      remainingCredits === 0
+        ? baseWeighted4 >= targetTotalPoints - 1e-9
+        : (baseRequiredRaw ?? 0) <= 1e-9;
+    const newAlreadyAchieved =
+      remainingCredits === 0
+        ? newWeighted4 >= targetTotalPoints - 1e-9
+        : (newRequiredRaw ?? 0) <= 1e-9;
+
+    const baseImpossible =
+      remainingCredits === 0
+        ? baseWeighted4 < targetTotalPoints - 1e-9
+        : (baseRequiredRaw ?? 0) > 4.0 + 1e-9;
+    const newImpossible =
+      remainingCredits === 0
+        ? newWeighted4 < targetTotalPoints - 1e-9
+        : (newRequiredRaw ?? 0) > 4.0 + 1e-9;
+
     const baseRequiredForRemaining =
-      remainingCredits > 0
-        ? (targetTotalPoints - totalCompletedCredits * baseCpa4) / remainingCredits
-        : 0;
+      baseRequiredRaw === null ? 0 : Math.max(0, Math.round(baseRequiredRaw * 100) / 100);
     const newRequiredForRemaining =
-      remainingCredits > 0
-        ? (targetTotalPoints - (totalCompletedCredits * baseCpa4 + retakeDeltaPoints)) /
-          remainingCredits
-        : 0;
+      newRequiredRaw === null ? 0 : Math.max(0, Math.round(newRequiredRaw * 100) / 100);
 
     const retakePct = Math.round((retakeCredits / 129) * 10000) / 100;
     const isOver5PercentLimit = retakeCredits > 6;
@@ -255,8 +273,14 @@ export const CPASimulatorPlanner: React.FC<CPASimulatorPlannerProps> = ({
       retakePct,
       isOver5PercentLimit,
       retakeDeltaPoints,
-      baseRequiredForRemaining: Math.round(baseRequiredForRemaining * 100) / 100,
-      newRequiredForRemaining: Math.round(newRequiredForRemaining * 100) / 100,
+      baseRequiredRaw,
+      newRequiredRaw,
+      baseAlreadyAchieved,
+      newAlreadyAchieved,
+      baseImpossible,
+      newImpossible,
+      baseRequiredForRemaining,
+      newRequiredForRemaining,
     };
   }, [courses, targetCpa, retakePlan]);
 
@@ -1364,13 +1388,28 @@ export const CPASimulatorPlanner: React.FC<CPASimulatorPlannerProps> = ({
                   </div>
                   <div
                     className={`text-2xl font-extrabold mt-0.5 ${
-                      simResult.baseRequiredForRemaining > 4.0
+                      simResult.baseImpossible
                         ? 'text-rose-600'
-                        : 'text-slate-900 dark:text-white'
+                        : simResult.baseAlreadyAchieved
+                          ? 'text-emerald-600 dark:text-emerald-400'
+                          : 'text-slate-900 dark:text-white'
                     }`}
                   >
-                    {simResult.baseRequiredForRemaining.toFixed(2)} / 4.00
+                    {simResult.remainingCredits === 0
+                      ? simResult.baseAlreadyAchieved
+                        ? 'Đã đạt mục tiêu'
+                        : 'Chưa đạt (Hết TC)'
+                      : simResult.baseAlreadyAchieved
+                        ? 'Đã vượt mục tiêu'
+                        : simResult.baseImpossible
+                          ? `${(simResult.baseRequiredRaw ?? 0).toFixed(2)} / 4.00`
+                          : `${simResult.baseRequiredForRemaining.toFixed(2)} / 4.00`}
                   </div>
+                  {simResult.remainingCredits > 0 && simResult.baseImpossible && (
+                    <div className="text-[11px] font-bold text-rose-600 mt-0.5">
+                      Vượt 4.00 — cần học cải thiện hoặc hạ mục tiêu
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -1390,9 +1429,28 @@ export const CPASimulatorPlanner: React.FC<CPASimulatorPlannerProps> = ({
                   <div className="text-[11px] text-slate-600 dark:text-slate-300">
                     Mức GPA cần đạt cho {simResult.remainingCredits} TC còn lại giảm còn:
                   </div>
-                  <div className="text-2xl font-extrabold mt-0.5 text-emerald-600 dark:text-emerald-400">
-                    {simResult.newRequiredForRemaining.toFixed(2)} / 4.00
+                  <div
+                    className={`text-2xl font-extrabold mt-0.5 ${
+                      simResult.newImpossible
+                        ? 'text-rose-600'
+                        : 'text-emerald-600 dark:text-emerald-400'
+                    }`}
+                  >
+                    {simResult.remainingCredits === 0
+                      ? simResult.newAlreadyAchieved
+                        ? 'Đã đạt mục tiêu'
+                        : 'Chưa đạt (Hết TC)'
+                      : simResult.newAlreadyAchieved
+                        ? 'Đã vượt mục tiêu'
+                        : simResult.newImpossible
+                          ? `${(simResult.newRequiredRaw ?? 0).toFixed(2)} / 4.00`
+                          : `${simResult.newRequiredForRemaining.toFixed(2)} / 4.00`}
                   </div>
+                  {simResult.remainingCredits > 0 && simResult.newImpossible && (
+                    <div className="text-[11px] font-bold text-rose-600 mt-0.5">
+                      Vẫn vượt 4.00 — cần hạ mục tiêu
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
@@ -1435,7 +1493,10 @@ export const CPASimulatorPlanner: React.FC<CPASimulatorPlannerProps> = ({
                 const { score4: newS4 } = letterToGrade(targetLetter);
                 const oldS4 = course.score4 ?? 1.5;
                 const gainPoints = (course.credits * (newS4 - oldS4)).toFixed(1);
-                const singleCpaJump = ((course.credits * (newS4 - oldS4)) / 71).toFixed(2);
+                const singleCpaJump =
+                  simResult.totalCompletedCredits > 0
+                    ? ((course.credits * (newS4 - oldS4)) / simResult.totalCompletedCredits).toFixed(2)
+                    : '0.00';
 
                 return (
                   <div

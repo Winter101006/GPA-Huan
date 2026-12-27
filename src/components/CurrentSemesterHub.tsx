@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
   BookOpen,
-  BrainCircuit,
   Calendar,
   Check,
   CheckCircle2,
@@ -11,8 +10,6 @@ import {
   Link2,
   NotebookPen,
   Plus,
-  Save,
-  StickyNote,
   Trash2,
 } from 'lucide-react';
 import {
@@ -34,36 +31,12 @@ interface CurrentSemesterHubProps {
     silent?: boolean
   ) => void;
   timetable: TimetableSession[];
-  onUpdateTimetable: (nextTimetable: TimetableSession[]) => void;
   tasks: SemesterTaskItem[];
   onUpdateTasks: (nextTasks: SemesterTaskItem[]) => void;
   nlpResearch: NLPResearchWorkspaceData;
-  onUpdateNlpResearch: (nextResearch: NLPResearchWorkspaceData) => void;
+  onUpdateNlpResearch: (patch: Partial<NLPResearchWorkspaceData>) => void;
+  dataVersion: number;
 }
-
-const PERIOD_TIMES: Record<number, string> = {
-  1: '7h00 - 7h50',
-  2: '7h55 - 8h45',
-  3: '8h50 - 9h40',
-  4: '9h50 - 10h40',
-  5: '10h45 - 11h35',
-  6: '11h40 - 12h30',
-  7: '13h00 - 13h50',
-  8: '13h55 - 14h45',
-  9: '14h50 - 15h40',
-  10: '15h50 - 16h40',
-  11: '16h45 - 17h35',
-  12: '17h40 - 18h30',
-};
-
-const DAYS_OF_WEEK = [
-  { day: 2, label: 'Thứ Hai' },
-  { day: 3, label: 'Thứ Ba' },
-  { day: 4, label: 'Thứ Tư' },
-  { day: 5, label: 'Thứ Năm' },
-  { day: 6, label: 'Thứ Sáu' },
-  { day: 7, label: 'Thứ Bảy' },
-];
 
 type CourseTheme = {
   short: string;
@@ -88,7 +61,7 @@ const COURSE_THEME: Record<string, CourseTheme> = {
   MAT3519: {
     short: 'NNLT 2',
     icon: '💻',
-    grad: 'from-cyan-400 to-sky-600',
+    grad: 'from-cyan-500 to-sky-700',
     glow: 'shadow-cyan-500/40',
     soft: 'bg-cyan-50 dark:bg-cyan-950/30',
     text: 'text-cyan-600 dark:text-cyan-300',
@@ -106,7 +79,7 @@ const COURSE_THEME: Record<string, CourseTheme> = {
   THL1057: {
     short: 'Pháp luật',
     icon: '⚖️',
-    grad: 'from-amber-400 to-orange-600',
+    grad: 'from-amber-500 to-orange-700',
     glow: 'shadow-orange-500/40',
     soft: 'bg-orange-50 dark:bg-orange-950/30',
     text: 'text-orange-600 dark:text-orange-300',
@@ -115,7 +88,7 @@ const COURSE_THEME: Record<string, CourseTheme> = {
   MAT3506: {
     short: 'Mạng MT',
     icon: '🌐',
-    grad: 'from-emerald-400 to-teal-600',
+    grad: 'from-emerald-500 to-teal-700',
     glow: 'shadow-emerald-500/40',
     soft: 'bg-emerald-50 dark:bg-emerald-950/30',
     text: 'text-emerald-600 dark:text-emerald-300',
@@ -226,7 +199,7 @@ function ymd(y: number, m: number, d: number) {
   return `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 }
 
-function ExamCalendar(_props: { timetable?: TimetableSession[] }) {
+function ExamCalendar() {
   const now = new Date();
   const todayStr = ymd(now.getFullYear(), now.getMonth(), now.getDate());
   const months = [
@@ -335,13 +308,13 @@ export const CurrentSemesterHub: React.FC<CurrentSemesterHubProps> = ({
   coursesState,
   onUpdateCourseFullState,
   timetable,
-  onUpdateTimetable,
   tasks,
   onUpdateTasks,
   nlpResearch,
   onUpdateNlpResearch,
+  dataVersion,
 }) => {
-  // Two clean top-level modes: Notebook (default) & Weekly Timetable
+  // Two clean top-level modes: Overview + Exam Calendar (default) & Subject Notebook
   const [viewMode, setViewMode] = useState<'overview' | 'notebook'>('overview');
 
   const inProgressCourses = courses.filter((c) => c.in_progress && !c.completed);
@@ -356,7 +329,6 @@ export const CurrentSemesterHub: React.FC<CurrentSemesterHubProps> = ({
   const [noteDraft, setNoteDraft] = useState('');
   const [quickAttentionDraft, setQuickAttentionDraft] = useState('');
   const [scheduleDraft, setScheduleDraft] = useState('');
-  const [editingSchedule, setEditingSchedule] = useState(false);
 
   // NLP specific header drafts
   const [nlpTopicDraft, setNlpTopicDraft] = useState(nlpResearch.topic_title || '');
@@ -365,6 +337,33 @@ export const CurrentSemesterHub: React.FC<CurrentSemesterHubProps> = ({
 
   const [saveStatus, setSaveStatus] = useState<'saved' | 'saving' | 'dirty'>('saved');
   const saveTimerRef = useRef<number | null>(null);
+  const dirtyRef = useRef(false);
+  const dataVersionRef = useRef(dataVersion);
+  dataVersionRef.current = dataVersion;
+
+  const draftSnapshotRef = useRef({
+    selectedKey,
+    noteDraft,
+    quickAttentionDraft,
+    scheduleDraft,
+    nlpTopicDraft,
+    nlpAdvisorDraft,
+    nlpModelsDraft,
+  });
+  draftSnapshotRef.current = {
+    selectedKey,
+    noteDraft,
+    quickAttentionDraft,
+    scheduleDraft,
+    nlpTopicDraft,
+    nlpAdvisorDraft,
+    nlpModelsDraft,
+  };
+
+  const onUpdateCourseFullStateRef = useRef(onUpdateCourseFullState);
+  onUpdateCourseFullStateRef.current = onUpdateCourseFullState;
+  const onUpdateNlpResearchRef = useRef(onUpdateNlpResearch);
+  onUpdateNlpResearchRef.current = onUpdateNlpResearch;
 
   // Simple Add Link inputs
   const [linkTitleInput, setLinkTitleInput] = useState('');
@@ -374,19 +373,13 @@ export const CurrentSemesterHub: React.FC<CurrentSemesterHubProps> = ({
   const [todoTitleInput, setTodoTitleInput] = useState('');
   const [todoDueInput, setTodoDueInput] = useState('');
 
-  // Simple Add Timetable session toggle
-  const [showAddSession, setShowAddSession] = useState(false);
-  const [newSessCourseCode, setNewSessCourseCode] = useState('MAT1206E');
-  const [newSessClassCode, setNewSessClassCode] = useState('MAT1206E 3');
-  const [newSessName, setNewSessName] = useState('Trí tuệ nhân tạo');
-  const [newSessDay, setNewSessDay] = useState(2);
-  const [newSessStart, setNewSessStart] = useState(3);
-  const [newSessEnd, setNewSessEnd] = useState(4);
-  const [newSessRoom, setNewSessRoom] = useState('102T5');
-
-  // Sync drafts whenever selectedKey changes
+  // Sync drafts whenever selectedKey or external dataVersion (reset/import) changes
   useEffect(() => {
-    setEditingSchedule(false);
+    if (saveTimerRef.current) {
+      window.clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    dirtyRef.current = false;
     setLinkTitleInput('');
     setLinkUrlInput('');
     setTodoTitleInput('');
@@ -408,7 +401,40 @@ export const CurrentSemesterHub: React.FC<CurrentSemesterHubProps> = ({
       setQuickAttentionDraft(st?.note || '');
       setScheduleDraft(st?.schedule_info || '');
     }
-  }, [selectedKey]);
+    // Intentionally re-hydrate only on page switch or external reset/import (dataVersion).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedKey, dataVersion]);
+
+  // Clear pending debounce and flush unsaved edits safely on unmount
+  useEffect(() => {
+    return () => {
+      if (saveTimerRef.current) {
+        window.clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+      }
+      if (!dirtyRef.current) return;
+      dirtyRef.current = false;
+      const snap = draftSnapshotRef.current;
+      if (snap.selectedKey === 'NCKH_NLP') {
+        onUpdateNlpResearchRef.current({
+          quick_notes: snap.noteDraft,
+          topic_title: snap.nlpTopicDraft,
+          advisor_name: snap.nlpAdvisorDraft,
+          datasets_and_models: snap.nlpModelsDraft,
+        });
+      } else {
+        onUpdateCourseFullStateRef.current(
+          snap.selectedKey,
+          {
+            detailed_notes: snap.noteDraft,
+            note: snap.quickAttentionDraft,
+            schedule_info: snap.scheduleDraft,
+          },
+          true
+        );
+      }
+    };
+  }, []);
 
   const flushSave = (
     targetKey: string,
@@ -423,10 +449,10 @@ export const CurrentSemesterHub: React.FC<CurrentSemesterHubProps> = ({
       window.clearTimeout(saveTimerRef.current);
       saveTimerRef.current = null;
     }
+    dirtyRef.current = false;
 
     if (targetKey === 'NCKH_NLP') {
       onUpdateNlpResearch({
-        ...nlpResearch,
         quick_notes: nextNote,
         topic_title: nextNlpTopic ?? nlpTopicDraft,
         advisor_name: nextNlpAdvisor ?? nlpAdvisorDraft,
@@ -448,7 +474,7 @@ export const CurrentSemesterHub: React.FC<CurrentSemesterHubProps> = ({
 
   const handleSelectPage = (nextKey: string) => {
     if (nextKey === selectedKey) return;
-    if (saveStatus !== 'saved') {
+    if (dirtyRef.current) {
       flushSave(
         selectedKey,
         noteDraft,
@@ -470,12 +496,15 @@ export const CurrentSemesterHub: React.FC<CurrentSemesterHubProps> = ({
     nextNlpAdvisor?: string,
     nextNlpModels?: string
   ) => {
+    dirtyRef.current = true;
     setSaveStatus('saving');
     if (saveTimerRef.current) {
       window.clearTimeout(saveTimerRef.current);
     }
     const keySnapshot = selectedKey;
+    const versionSnapshot = dataVersionRef.current;
     saveTimerRef.current = window.setTimeout(() => {
+      if (dataVersionRef.current !== versionSnapshot) return;
       flushSave(
         keySnapshot,
         nextNote,
@@ -509,7 +538,6 @@ export const CurrentSemesterHub: React.FC<CurrentSemesterHubProps> = ({
           ? `${rawTitle} | ${normalized}`
           : normalized || rawTitle;
       onUpdateNlpResearch({
-        ...nlpResearch,
         paper_links: [...(nlpResearch.paper_links || []), entry],
       });
     } else {
@@ -532,7 +560,6 @@ export const CurrentSemesterHub: React.FC<CurrentSemesterHubProps> = ({
 
   const handleDeleteNlpLink = (idx: number) => {
     onUpdateNlpResearch({
-      ...nlpResearch,
       paper_links: (nlpResearch.paper_links || []).filter((_, i) => i !== idx),
     });
   };
@@ -582,31 +609,7 @@ export const CurrentSemesterHub: React.FC<CurrentSemesterHubProps> = ({
       const nextIdx = (order.indexOf(m.status) + 1) % order.length;
       return { ...m, status: order[nextIdx] };
     });
-    onUpdateNlpResearch({ ...nlpResearch, milestones: nextMilestones });
-  };
-
-  // --- TIMETABLE HANDLERS ---
-  const handleAddTimetableSession = (e: React.FormEvent) => {
-    e.preventDefault();
-    const newSession: TimetableSession = {
-      id: `tt-${Date.now()}`,
-      course_code: newSessCourseCode.trim() || 'MAT1206E',
-      class_code: newSessClassCode.trim() || newSessCourseCode.trim(),
-      course_name: newSessName.trim() || 'Môn học mới',
-      session_type: 'LT',
-      day_of_week: newSessDay,
-      start_period: Math.min(newSessStart, newSessEnd),
-      end_period: Math.max(newSessStart, newSessEnd),
-      room: newSessRoom.trim() || 'T5',
-      note: '',
-      color: 'bg-sky-500 text-white border-sky-600',
-    };
-    onUpdateTimetable([...timetable, newSession]);
-    setShowAddSession(false);
-  };
-
-  const handleRemoveTimetableSession = (id: string) => {
-    onUpdateTimetable(timetable.filter((s) => s.id !== id));
+    onUpdateNlpResearch({ milestones: nextMilestones });
   };
 
   const getPageCounts = (key: string) => {
@@ -694,8 +697,10 @@ export const CurrentSemesterHub: React.FC<CurrentSemesterHubProps> = ({
                   url: /^https?:\/\//i.test(lk.url) ? lk.url : null,
                   onDelete: () => handleDeleteCourseLink(lk.id),
                 }));
-          const save = () =>
+          const save = () => {
+            if (!dirtyRef.current) return;
             flushSave(selectedKey, noteDraft, quickAttentionDraft, scheduleDraft, nlpTopicDraft, nlpAdvisorDraft, nlpModelsDraft);
+          };
           const glassInput =
             'w-full px-4 py-2.5 rounded-xl bg-white/15 backdrop-blur border border-white/25 placeholder-white/70 text-sm font-bold text-white focus:outline-none focus:ring-2 focus:ring-white/60';
           const pending = pageTasks.filter((t) => !t.completed).length;
@@ -919,7 +924,8 @@ export const CurrentSemesterHub: React.FC<CurrentSemesterHubProps> = ({
                             <button
                               type="button"
                               onClick={lk.onDelete}
-                              className="p-1.5 rounded-lg text-slate-300 opacity-0 group-hover:opacity-100 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition-all"
+                              aria-label={`Xóa link ${lk.title}`}
+                              className="p-1.5 rounded-lg text-slate-400 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition-all"
                               title="Xóa"
                             >
                               <Trash2 className="w-4 h-4" />
@@ -993,7 +999,8 @@ export const CurrentSemesterHub: React.FC<CurrentSemesterHubProps> = ({
                             <button
                               type="button"
                               onClick={() => handleDeleteTodo(t.id)}
-                              className="p-1 rounded-lg text-slate-300 opacity-0 group-hover:opacity-100 hover:text-rose-600 transition-all"
+                              aria-label={`Xóa việc ${t.title}`}
+                              className="p-1 rounded-lg text-slate-400 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 hover:text-rose-600 transition-all"
                               title="Xóa"
                             >
                               <Trash2 className="w-4 h-4" />
@@ -1071,10 +1078,11 @@ export const CurrentSemesterHub: React.FC<CurrentSemesterHubProps> = ({
       {/* MODE 0: OVERVIEW DASHBOARD (default) */}
       {viewMode === 'overview' && (
         <div className="space-y-4">
-          <ExamCalendar timetable={timetable} />
+          <ExamCalendar />
           {(() => {
             const upcoming = EXAM_SCHEDULE.filter((x) => x.date && examDaysLeft(x.date) >= 0)
               .sort((a, b) => a.date.localeCompare(b.date))[0];
+            const upcomingDaysLeft = upcoming ? examDaysLeft(upcoming.date) : null;
             const pendingAll = tasks.filter((t) => !t.completed);
             return (
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -1082,7 +1090,11 @@ export const CurrentSemesterHub: React.FC<CurrentSemesterHubProps> = ({
                   <div className="text-xs font-bold opacity-90">Kỳ thi gần nhất</div>
                   <div className="text-lg font-extrabold mt-1">{upcoming ? upcoming.name : 'Chưa có'}</div>
                   <div className="text-xs font-bold mt-1">
-                    {upcoming ? `${upcoming.date.split('-').reverse().join('/')} · ${upcoming.slot}${upcoming.room ? ` · 📍 ${upcoming.room}` : ''} · còn ${examDaysLeft(upcoming.date)} ngày` : ''}
+                    {upcoming
+                      ? `${upcoming.date.split('-').reverse().join('/')} · ${upcoming.slot}${upcoming.room ? ` · 📍 ${upcoming.room}` : ''} · ${
+                          upcomingDaysLeft === 0 ? 'hôm nay!' : `còn ${upcomingDaysLeft} ngày`
+                        }`
+                      : ''}
                   </div>
                 </div>
                 <div className="rounded-2xl p-4 bg-gradient-to-br from-sky-500 to-indigo-500 text-white shadow-sm">

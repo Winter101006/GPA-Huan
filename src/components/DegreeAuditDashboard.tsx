@@ -100,6 +100,36 @@ export const DegreeAuditDashboard: React.FC<DegreeAuditDashboardProps> = ({
     color: GRADE_COLORS[letter] || '#0284c7',
   }));
 
+  const inProgressCredits = metrics.inProgressCredits ?? 0;
+  const inProgressCount = metrics.inProgressCount ?? 0;
+  const latestSemester = metrics.semesterHistory[metrics.semesterHistory.length - 1];
+  const lowestSemester = metrics.semesterHistory.reduce<SemesterStat | null>(
+    (min, cur) => (!min || cur.gpa4 < min.gpa4 ? cur : min),
+    null
+  );
+  const semesterTrendText = metrics.semesterHistory
+    .map((s) => `${s.label} (${s.gpa4.toFixed(2)})`)
+    .join(' → ');
+  const gpaTrendBadge =
+    latestSemester && lowestSemester && latestSemester.semester > lowestSemester.semester
+      ? `${latestSemester.gpa4 - lowestSemester.gpa4 >= 0 ? '+' : ''}${(
+          latestSemester.gpa4 - lowestSemester.gpa4
+        ).toFixed(2)} GPA từ ${lowestSemester.label} lên ${latestSemester.label}`
+      : latestSemester
+        ? `${latestSemester.label}: ${latestSemester.gpa4.toFixed(2)} GPA`
+        : null;
+  const gradeSummaryTop = `${metrics.gradeCounts['A+'] ?? 0} môn A+, ${
+    metrics.gradeCounts['A'] ?? 0
+  } môn A, ${metrics.gradeCounts['B+'] ?? 0} môn B+ (${metrics.completedCount} môn)`;
+  const gradeDistributionSummary = Object.entries(metrics.gradeCounts)
+    .filter(([, count]) => count > 0)
+    .map(([letter, count]) => `${letter} (${count})`)
+    .join(', ');
+  const completedSemesterTabs = metrics.semesterHistory.map((s) => ({
+    id: s.semester as number | 'all' | 'in_progress',
+    label: s.label,
+  }));
+
   // Real-time Target Graduation Solver (129 total GPA credits)
   const targetForecast = useMemo(() => {
     const totalReq = 129;
@@ -181,7 +211,8 @@ export const DegreeAuditDashboard: React.FC<DegreeAuditDashboardProps> = ({
             </span>
           </div>
           <div className="mt-2 text-xs font-bold text-emerald-600 dark:text-emerald-400">
-            Xếp loại: {metrics.academicRank} · Kỳ 4 đạt 3.48
+            Xếp loại: {metrics.academicRank}
+            {latestSemester ? ` · ${latestSemester.label} đạt ${latestSemester.gpa4.toFixed(2)}` : ''}
           </div>
         </div>
 
@@ -204,7 +235,7 @@ export const DegreeAuditDashboard: React.FC<DegreeAuditDashboardProps> = ({
             </span>
           </div>
           <div className="mt-2 text-xs font-semibold text-slate-500 dark:text-slate-400">
-            2 môn A+, 7 môn A, 6 môn B+ ({metrics.completedCount} môn)
+            {gradeSummaryTop}
           </div>
         </div>
 
@@ -246,20 +277,20 @@ export const DegreeAuditDashboard: React.FC<DegreeAuditDashboardProps> = ({
           </div>
           <div className="mt-2.5 flex items-baseline gap-2">
             <span className="text-3xl font-extrabold tabular-nums tracking-tight">
-              {metrics.inProgressCredits || 16} TC
+              {inProgressCredits} TC
             </span>
             <span className="font-mono text-xs font-semibold tabular-nums text-amber-100">
-              ({metrics.inProgressCount || 6} môn)
+              ({inProgressCount} môn)
             </span>
           </div>
           <div className="mt-2 text-xs font-semibold text-amber-50">
-            Xong Kỳ 5 đạt: {metrics.totalCompletedCredits + (metrics.inProgressCredits || 16)} / 129 TC
+            Xong Kỳ 5 đạt: {metrics.totalCompletedCredits + inProgressCredits} / 129 TC
           </div>
         </div>
       </div>
 
       {/* Row 2: Real-Time Target CPA Solver Strip (Gemini Aurora Banner) */}
-      <div className="bg-gradient-to-r from-blue-50/90 via-indigo-50/80 to-purple-50/90 dark:from-indigo-950/40 dark:via-slate-900 dark:to-purple-950/40 rounded-2xl px-5 py-3.5 border border-indigo-200/80 dark:border-indigo-500/25 flex flex-col md:flex-row md:items-center md:justify-between gap-3 text-xs shadow-2xs">
+      <div className="bg-gradient-to-r from-blue-50/90 via-indigo-50/80 to-purple-50/90 dark:from-indigo-950/40 dark:via-slate-900 dark:to-purple-950/40 rounded-2xl px-5 py-3.5 border border-indigo-200/80 dark:border-indigo-500/25 flex flex-col md:flex-row md:items-center md:justify-between gap-3 text-xs shadow-sm">
         <div className="flex items-center gap-2.5">
           <Target className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
           <span className="font-bold text-slate-800 dark:text-slate-200">
@@ -274,22 +305,36 @@ export const DegreeAuditDashboard: React.FC<DegreeAuditDashboardProps> = ({
           <div className="flex items-center gap-2">
             <span className="text-slate-600 dark:text-slate-300 font-medium">Bằng Xuất sắc (3.60):</span>
             <span className="px-2.5 py-0.5 rounded-lg bg-white dark:bg-slate-800 font-mono font-extrabold tabular-nums text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30">
-              {targetForecast.reqForDistinction <= 4.0
-                ? `${targetForecast.reqForDistinction.toFixed(2)} / 4.0`
-                : '> 4.00 (Cần học cải thiện)'}
+              {targetForecast.remainingCredits === 0
+                ? metrics.cpa4Exact >= 3.6 - 1e-9
+                  ? 'Đã đạt (≥ 3.60)'
+                  : 'Chưa đạt (Hết TC)'
+                : targetForecast.reqForDistinction <= 0
+                  ? 'Đã vượt mục tiêu'
+                  : targetForecast.reqForDistinction <= 4.0 + 1e-9
+                    ? `${targetForecast.reqForDistinction.toFixed(2)} / 4.0`
+                    : '> 4.00 (Cần học cải thiện)'}
             </span>
           </div>
           <div className="flex items-center gap-2">
             <span className="text-slate-600 dark:text-slate-300 font-medium">Bằng Giỏi (3.20):</span>
             <span className="px-2.5 py-0.5 rounded-lg bg-emerald-500/15 font-mono font-extrabold tabular-nums text-emerald-700 dark:text-emerald-300 border border-emerald-300/70 dark:border-emerald-500/30">
-              {Math.max(targetForecast.reqForHonors, 2.0).toFixed(2)} / 4.0
+              {targetForecast.remainingCredits === 0
+                ? metrics.cpa4Exact >= 3.2 - 1e-9
+                  ? 'Đã đạt (≥ 3.20)'
+                  : 'Chưa đạt (Hết TC)'
+                : targetForecast.reqForHonors <= 0
+                  ? 'Đã vượt mục tiêu'
+                  : targetForecast.reqForHonors <= 4.0 + 1e-9
+                    ? `${targetForecast.reqForHonors.toFixed(2)} / 4.0`
+                    : '> 4.00 (Cần học cải thiện)'}
             </span>
           </div>
         </div>
       </div>
 
       {/* Sub-navigation bar (Gemini Gradient Active Pill!) */}
-      <div className="bg-white/95 dark:bg-slate-900/95 rounded-2xl p-2 border border-indigo-100/90 dark:border-indigo-500/20 shadow-xs flex flex-wrap items-center justify-between gap-2">
+      <div className="bg-white/95 dark:bg-slate-900/95 rounded-2xl p-2 border border-indigo-100/90 dark:border-indigo-500/20 shadow-sm flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
@@ -335,7 +380,7 @@ export const DegreeAuditDashboard: React.FC<DegreeAuditDashboardProps> = ({
       {/* SUB-TAB 1: CHARTS */}
       {subTab === 'overview_charts' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          <div className="lg:col-span-7 bg-white dark:bg-slate-900 rounded-2xl p-5 border border-indigo-100 dark:border-slate-800 shadow-xs">
+          <div className="lg:col-span-7 bg-white dark:bg-slate-900 rounded-2xl p-5 border border-indigo-100 dark:border-slate-800 shadow-sm">
             <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
               <div>
                 <h3 className="text-base font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
@@ -343,12 +388,14 @@ export const DegreeAuditDashboard: React.FC<DegreeAuditDashboardProps> = ({
                   Biểu đồ Xu hướng GPA &amp; CPA qua các Học kỳ
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Kỳ 1 (3.31) → Kỳ 2 (2.96) → Kỳ 3 (3.30) → Kỳ 4 (3.48)
+                  {semesterTrendText || 'Chưa có học kỳ nào hoàn thành'}
                 </p>
               </div>
-              <span className="px-2.5 py-1 rounded-xl font-mono text-xs font-bold tabular-nums bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
-                +0.52 GPA từ Kỳ 2 lên Kỳ 4
-              </span>
+              {gpaTrendBadge && (
+                <span className="px-2.5 py-1 rounded-xl font-mono text-xs font-bold tabular-nums bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                  {gpaTrendBadge}
+                </span>
+              )}
             </div>
 
             <div className="h-[300px] w-full">
@@ -402,7 +449,7 @@ export const DegreeAuditDashboard: React.FC<DegreeAuditDashboardProps> = ({
             </div>
           </div>
 
-          <div className="lg:col-span-5 bg-white dark:bg-slate-900 rounded-2xl p-5 border border-indigo-100 dark:border-slate-800 shadow-xs flex flex-col justify-between">
+          <div className="lg:col-span-5 bg-white dark:bg-slate-900 rounded-2xl p-5 border border-indigo-100 dark:border-slate-800 shadow-sm flex flex-col justify-between">
             <div>
               <div className="mb-4">
                 <h3 className="text-base font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
@@ -410,7 +457,7 @@ export const DegreeAuditDashboard: React.FC<DegreeAuditDashboardProps> = ({
                   Phân phối Điểm chữ ({metrics.completedCount} môn đã có điểm)
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  A+ (2), A (7), B+ (6), B (3), C+ (3), C (1), D+ (1)
+                  {gradeDistributionSummary || 'Chưa có học phần nào có điểm'}
                 </p>
               </div>
 
@@ -454,7 +501,7 @@ export const DegreeAuditDashboard: React.FC<DegreeAuditDashboardProps> = ({
       {/* SUB-TAB 2: 5 BLOCKS AUDIT & CONDITIONAL CHECKLIST */}
       {subTab === 'blocks_audit' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          <div className="lg:col-span-8 bg-white dark:bg-slate-900 rounded-2xl p-5 border border-indigo-100 dark:border-slate-800 shadow-xs space-y-3.5">
+          <div className="lg:col-span-8 bg-white dark:bg-slate-900 rounded-2xl p-5 border border-indigo-100 dark:border-slate-800 shadow-sm space-y-3.5">
             <div className="flex items-center justify-between">
               <h3 className="text-base font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
                 <Layers className="w-5 h-5 text-indigo-600" />
@@ -521,7 +568,7 @@ export const DegreeAuditDashboard: React.FC<DegreeAuditDashboardProps> = ({
           </div>
 
           <div className="lg:col-span-4 space-y-4">
-            <div className="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-indigo-100 dark:border-slate-800 shadow-xs space-y-3">
+            <div className="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-indigo-100 dark:border-slate-800 shadow-sm space-y-3">
               <h3 className="text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
                 <ShieldCheck className="w-4 h-4 text-indigo-600" />
                 Checklist Học phần Điều kiện (15 TC ngoài GPA)
@@ -634,7 +681,7 @@ export const DegreeAuditDashboard: React.FC<DegreeAuditDashboardProps> = ({
           </form>
 
           {/* Transcript Table */}
-          <div className="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-indigo-100 dark:border-slate-800 shadow-xs">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-indigo-100 dark:border-slate-800 shadow-sm">
             <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
               <div className="flex flex-wrap items-center gap-3">
                 <h3 className="text-base font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
@@ -664,22 +711,17 @@ export const DegreeAuditDashboard: React.FC<DegreeAuditDashboardProps> = ({
               </div>
 
               <div className="flex flex-wrap items-center gap-1 bg-indigo-50/70 dark:bg-slate-800 p-1 rounded-xl border border-indigo-100 dark:border-slate-700">
-                {(
-                  [
-                    { id: 'all', label: 'Tất cả' },
-                    { id: 1, label: 'Kỳ 1' },
-                    { id: 2, label: 'Kỳ 2' },
-                    { id: 3, label: 'Kỳ 3' },
-                    { id: 4, label: 'Kỳ 4' },
-                    { id: 'in_progress', label: 'Đang học Kỳ 5 (6)' },
-                  ] as const
-                ).map((tab) => (
+                {[
+                  { id: 'all' as const, label: 'Tất cả' },
+                  ...completedSemesterTabs,
+                  { id: 'in_progress' as const, label: `Đang học Kỳ 5 (${inProgressCount})` },
+                ].map((tab) => (
                   <button
                     key={String(tab.id)}
                     onClick={() => setSelectedSemTab(tab.id)}
                     className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
                       selectedSemTab === tab.id
-                        ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-xs'
+                        ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-sm'
                         : 'text-slate-600 dark:text-slate-300 hover:bg-indigo-100/60'
                     }`}
                   >

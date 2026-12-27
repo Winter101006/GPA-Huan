@@ -722,7 +722,7 @@ Tôi đã đồng bộ chính xác:
                     type="button"
                     onClick={handleReindexRAG}
                     disabled={isReindexing}
-                    className="px-2 py-1 rounded-lg bg-sky-600 hover:bg-sky-700 disabled:opacity-50 text-white text-[10px] font-bold flex items-center gap-1 shadow-xs"
+                    className="px-2 py-1 rounded-lg bg-sky-600 hover:bg-sky-700 disabled:opacity-50 text-white text-[10px] font-bold flex items-center gap-1 shadow-sm"
                   >
                     <RefreshCw className={`w-3 h-3 ${isReindexing ? 'animate-spin' : ''}`} />
                     <span>{isReindexing ? 'Đang nạp...' : 'Cập nhật RAG'}</span>
@@ -844,7 +844,7 @@ Tôi đã đồng bộ chính xác:
                           {m.rag_sources.map((src, sIdx) => (
                             <span
                               key={sIdx}
-                              className="px-2 py-0.5 rounded-md bg-white/90 dark:bg-slate-900/90 border border-sky-200 dark:border-slate-700 text-[10px] text-sky-900 dark:text-sky-200 font-medium shadow-xs"
+                              className="px-2 py-0.5 rounded-md bg-white/90 dark:bg-slate-900/90 border border-sky-200 dark:border-slate-700 text-[10px] text-sky-900 dark:text-sky-200 font-medium shadow-sm"
                             >
                               📌 {src}
                             </span>
